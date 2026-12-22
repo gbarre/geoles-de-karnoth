@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Les Geôles de Karnoth</title>
+<meta name="claude:search" content="Dungeon crawler en vue subjective 3D, case par case et en temps réel, au style pixelisé des années 90, dans l'esprit de Dungeon Master et Legend of Grimrock. On explore des étages générés aléatoirement (nombre, taille et monstres réglables, donjon partageable par un code), on combat des monstres, on trouve des clés, des coffres et des passages secrets, puis on affronte Karnoth. Jeu vidéo au clavier, à la souris ou au tactile, avec sauvegarde.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Jacquard 24";src:url(vendor/jacquard-24-latin-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:VT323;src:url(vendor/vt323-latin-400.woff2) format("woff2");size-adjust:122%;font-display:swap}
+:root{color-scheme:dark;--stone:#38312c;--hi:#5d5148;--lo:#1a1512;--pit:#120e0d;--ink:#efe4c8;--dim:#b9a98a;--blood:#c2303a;--brass:#d9ab45;--mana:#4a86e8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--lo);color:var(--ink);font:16px/1.35 VT323,ui-monospace,monospace;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+canvas{image-rendering:pixelated;display:block}
+button:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.btn,.slot{background:var(--stone);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);border-radius:0;padding:0}
+.btn:active,.btn.on{border-color:var(--lo) var(--hi) var(--hi) var(--lo);background:#2b2521}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 276px;gap:8px;padding:8px;background:#2a2420;box-shadow:inset 0 0 0 2px var(--hi)}
+#stage{position:relative;overflow:hidden;background:#050406;border:3px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+#stage>canvas{position:absolute;inset:0;width:100%;height:100%}
+#fx{pointer-events:none}
+#hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 30px #c20f1a}
+#log{position:absolute;left:12px;bottom:10px;right:38%;pointer-events:none;text-shadow:2px 2px 0 #000}
+#log p{margin:0;transition:opacity .6s}
+#log .bad{color:#ff8d80}#log .good{color:#ffd877}
+#banner{position:absolute;top:24%;left:0;right:0;text-align:center;font:clamp(30px,5vw,54px)/1.05 "Jacquard 24",serif;text-shadow:3px 3px 0 #000;opacity:0;transition:opacity .8s;pointer-events:none}
+#banner small{display:block;font:18px/1.4 VT323,monospace;color:var(--dim)}
+#boss{position:absolute;top:12px;left:18%;right:18%;text-align:center;text-shadow:2px 2px 0 #000;pointer-events:none}
+#boss i{display:block;height:12px;background:var(--pit);border:2px solid var(--brass)}#boss b{display:block;height:100%;background:#2fc4a0}
+#tools{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+#tools .btn{padding:0 10px;height:36px;font-size:14px;opacity:.85}
+.cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center;overflow:auto;background:radial-gradient(ellipse at 50% 45%,#0a060866 0,#0a0608e0 75%)}
+.cover[hidden],#boss[hidden],#tools[hidden]{display:none}
+#diffs .on,#gen .on{border-color:var(--brass);color:#ffd877}
+#title{justify-content:space-between;background:linear-gradient(#0a0608d9 0,#0a060800 38%,#0a060800 56%,#0a0608e6 82%)}#title>div{display:flex;flex-direction:column;align-items:center;gap:12px}
+.cover h1{margin:0;font:400 clamp(44px,8.5vw,104px)/.9 "Jacquard 24",serif;text-shadow:4px 4px 0 #000;text-wrap:balance}
+.cover p{margin:0;max-width:52ch;text-shadow:2px 2px 0 #000}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.cover .btn{min-height:46px;padding:0 20px}
+.cover .main{background:#8f1f29;border-color:#d4525a #4a0d13 #4a0d13 #d4525a;font-size:20px}
+.cover .keys{display:grid!important;grid-template-columns:repeat(2,auto auto);gap:3px 14px;text-align:left;background:#120e0dd9;border:2px solid var(--hi);padding:12px 16px;font-size:15px}
+.keys b{color:var(--brass);font-weight:400}
+#bigmap{flex:none;cursor:pointer}#map{cursor:pointer}
+#gen{justify-content:safe center;background:#0a0608d9}#gen h1{font-size:clamp(36px,6vw,72px)}#genMsg{overflow-wrap:anywhere;color:#ffd877}
+#gen dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;margin:0;width:min(100%,440px);text-align:left}
+#gen dd{margin:0;display:flex;gap:6px}#gen dd .btn{flex:1;padding:0 6px}
+#seed{flex:2;font:inherit;font-size:17px;color:var(--ink);background:var(--pit);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);padding:0 10px;height:46px;border-radius:0;user-select:text;-webkit-user-select:text}#pause h1{font-size:clamp(36px,6vw,72px)}
+</style>
+<div id="app">
+  <main id="stage">
+    <canvas id="gl" aria-label="Vue du donjon"></canvas>
+    <canvas id="fx"></canvas>
+    <div id="hurt"></div>
+    <div id="banner"></div>
+    <div id="boss" hidden>Karnoth<i><b></b></i></div>
+    <div id="log" aria-live="polite"></div>
+    <div id="tools">
+      <button class="btn" id="bBag">Sac</button>
+      <button class="btn" id="bMap">Carte</button>
+      <button class="btn" id="bSnd">Son</button>
+      <button class="btn" id="bPause">Pause</button>
+    </div>
+    <div class="cover" id="title">
+      <div><h1>Les Geôles de Karnoth</h1>
+      <p>Cinq étages sous la montagne. Trouvez la clé, ouvrez la grille, descendez, et arrachez son cœur au roi mort.</p></div>
+      <div>
+      <div class="row" id="diffs" role="group" aria-label="Difficulté">
+        <button class="btn" data-d="0">Facile</button>
+        <button class="btn on" data-d="1">Normal</button>
+        <button class="btn" data-d="2">Difficile</button>
+      </div>
+      <div class="row">
+        <button class="btn main" id="bNew">Nouvelle partie</button>
+        <button class="btn main" id="bCont" hidden>Continuer</button>
+        <button class="btn" id="bGen">Générateur de donjon</button>
+      </div>
+      <div class="keys">
+        <b>Z / S, ↑ / ↓</b><span>avancer, reculer</span>
+        <b>A / E, ← / →</b><span>tourner</span>
+        <b>Q / D</b><span>pas de côté</span>
+        <b>Espace, clic</b><span>frapper, ouvrir, fouiller</span>
+        <b>1 2 3</b><span>sorts</span>
+        <b>4 5</b><span>potions de vie, de mana</span>
+        <b>C, Échap</b><span>carte, pause</span>
+      </div>
+      </div>
+    </div>
+    <div class="cover" id="gen" hidden>
+      <h1>Votre donjon</h1>
+      <dl>
+        <dt>Étages</dt><dd><button class="btn" data-o="n" data-v="3">3</button><button class="btn" data-o="n" data-v="5">5</button><button class="btn" data-o="n" data-v="8">8</button><button class="btn" data-o="n" data-v="12">12</button></dd>
+        <dt>Taille</dt><dd><button class="btn" data-o="size" data-v="0">Petite</button><button class="btn" data-o="size" data-v="1">Moyenne</button><button class="btn" data-o="size" data-v="2">Grande</button></dd>
+        <dt>Monstres</dt><dd><button class="btn" data-o="dens" data-v="0">Peu</button><button class="btn" data-o="dens" data-v="1">Normal</button><button class="btn" data-o="dens" data-v="2">Horde</button></dd>
+        <dt><label for="seed">Graine</label></dt><dd><input id="seed" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn" id="bDice">Au hasard</button></dd>
+      </dl>
+      <p>La même graine avec les mêmes réglages redonne le même donjon. Un ami peut coller votre code dans le champ Graine.</p>
+      <div class="row">
+        <button class="btn main" id="bPlay">Descendre</button>
+        <button class="btn" id="bLink">Copier le lien</button>
+        <button class="btn" id="bBack">Retour</button>
+      </div>
+      <p id="genMsg" aria-live="polite"></p>
+    </div>
+    <div class="cover" id="pause" hidden>
+      <h1 id="pTitle">Pause</h1>
+      <p id="pText"></p>
+      <canvas id="bigmap" width="10" height="10"></canvas>
+      <div class="row">
+        <button class="btn main" id="pGo">Reprendre</button>
+        <button class="btn" id="pQuit">Menu principal</button>
+      </div>
+    </div>
+  </main>
+<style>
+#hud{display:flex;flex-direction:column;gap:8px;overflow:hidden auto;scrollbar-width:thin}
+#hero{display:grid;grid-template-columns:72px 1fr;gap:8px}
+#face{width:72px;height:72px;background:#4a1a1e;border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+.bar{position:relative;height:20px;margin-bottom:3px;background:var(--pit);border:1px solid var(--lo);font-size:13px;line-height:18px;text-align:center;text-shadow:1px 1px 0 #000}
+.bar i{position:absolute;inset:0;width:0;transition:width .2s}.bar span{position:relative}
+#hp i{background:var(--blood)}#mp i{background:var(--mana)}#xp i{background:#a77f2c}
+#map{width:100%;aspect-ratio:4/3;background:var(--pit);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.slot{position:relative;height:46px;background:#241e1b;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+.slot img{display:block;margin:auto;height:36px;width:36px;image-rendering:pixelated}
+.slot.on{box-shadow:inset 0 0 0 2px var(--brass)}
+.slot em{position:absolute;right:3px;bottom:0;font:400 14px/1.2 VT323,monospace;text-shadow:1px 1px 0 #000,-1px -1px 0 #000}
+.slot u{position:absolute;left:3px;top:0;text-decoration:none;font-size:13px;line-height:1.2;color:var(--dim)}
+.slot:disabled{cursor:default}.slot.off img{opacity:.25}
+#eq .slot{background:#3b2a1d}
+#info{min-height:64px;font-size:14px;color:var(--dim)}
+#info b{color:var(--ink);font-weight:400;font-size:16px}#info .row{justify-content:flex-start;margin-top:4px}#info .btn{padding:0 12px;height:36px;color:var(--ink)}
+#quick{grid-template-columns:repeat(5,1fr)}
+#pad{display:none;grid-template-columns:repeat(3,1fr);gap:4px}
+#pad .btn{height:52px;font-size:22px}
+#pad svg{width:26px;height:26px;display:block;margin:auto;fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
+#bBag{display:none}
+@media (max-height:700px) and (min-width:761px){#map{aspect-ratio:2}#hud{gap:5px}.slot{height:40px}.slot img{width:32px;height:32px}}
+@media (pointer:coarse) and (min-width:761px){#pad{display:grid}#map{aspect-ratio:2}}
+@media (max-width:760px){
+  #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr);gap:6px;padding:6px}
+  #hud{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:6px;overflow:visible}
+  #hero{grid-column:1/-1;grid-template-columns:60px 1fr}#face{width:60px;height:60px}.bar{height:18px;line-height:16px;margin-bottom:2px}
+  #hero>div{display:grid;grid-template-columns:1fr 1fr;gap:0 6px}#hero #hp,#hero #mp{grid-column:auto}#hero strong,#xp{align-self:center;margin:0}
+  #quick{grid-column:1/-1;order:2}#pad{display:grid;order:3}#map{order:4;height:100%;aspect-ratio:auto}
+  #bagbox{display:none}#bagbox.open{display:flex;position:absolute;left:12px;right:12px;top:56px;z-index:3;background:#2a2420;border:2px solid var(--hi);padding:10px;max-height:60vh;overflow:auto}
+  #bBag{display:block}#tools .btn{padding:0 8px;height:40px}
+  #log{right:12px;bottom:6px;font-size:15px}
+  .cover{gap:10px;justify-content:safe center}#title .keys{display:none!important}
+}
+body.menu #hud{display:none}body.menu #app{grid-template-columns:minmax(0,1fr)}
+#bagbox{flex-direction:column;gap:8px}
+@media (min-width:761px){#bagbox{display:flex}}
+</style>
+  <aside id="hud">
+    <div id="hero">
+      <canvas id="face" width="40" height="40"></canvas>
+      <div>
+        <strong id="lvl">Niveau 1</strong>
+        <div class="bar" id="xp"><i></i><span></span></div>
+        <div class="bar" id="hp"><i></i><span></span></div>
+        <div class="bar" id="mp"><i></i><span></span></div>
+      </div>
+    </div>
+    <canvas id="map" role="button" tabindex="0" aria-label="Ouvrir la carte"></canvas>
+    <div id="bagbox">
+      <div class="grid" id="eq" aria-label="Équipement porté"></div>
+      <div class="grid" id="bag" aria-label="Sac"></div>
+      <div id="info"></div>
+    </div>
+    <div class="grid" id="quick" aria-label="Sorts et potions"></div>
+    <div id="pad">
+      <button class="btn" data-c="left" aria-label="Tourner à gauche"><svg viewBox="0 0 24 24"><path d="M19 20v-9H6M11 5l-6 6 6 6"/></svg></button>
+      <button class="btn" data-c="fwd" aria-label="Avancer"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button>
+      <button class="btn" data-c="right" aria-label="Tourner à droite"><svg viewBox="0 0 24 24"><path d="M5 20v-9h13M13 5l6 6-6 6"/></svg></button>
+      <button class="btn" data-c="sl" aria-label="Pas à gauche"><svg viewBox="0 0 24 24"><path d="M21 12H4M11 5l-7 7 7 7"/></svg></button>
+      <button class="btn" data-c="back" aria-label="Reculer"><svg viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></svg></button>
+      <button class="btn" data-c="sr" aria-label="Pas à droite"><svg viewBox="0 0 24 24"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
+    </div>
+  </aside>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="js/level.js"></script>
+<script src="js/art.js"></script>
+<script src="js/view.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
