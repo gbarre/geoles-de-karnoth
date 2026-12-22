@@ -37,11 +37,14 @@ Un donjon se partage par un lien :
 
 ```text
 https://gbarre.github.io/geoles-de-karnoth/#d-5-1-1-dragon
-                                              │ │ │ └ graine (a-z, 0-9)
-                                              │ │ └ monstres : 0 peu, 1 normal, 2 horde
-                                              │ └ taille : 0 petite, 1 moyenne, 2 grande
-                                              └ étages : 3, 5, 8 ou 12
 ```
+
+Après `#d-`, dans l'ordre :
+
+- étages : 3, 5, 8 ou 12 ;
+- taille : 0 petite, 1 moyenne, 2 grande ;
+- monstres : 0 peu, 1 normal, 2 horde ;
+- graine : lettres sans accent et chiffres, 16 caractères au plus.
 
 ## Mise en ligne
 
